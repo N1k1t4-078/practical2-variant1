@@ -1,0 +1,22 @@
+{
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "tasks.max": "1",
+  "database.hostname": "source-db",
+  "database.port": "5432",
+  "database.user": "postgres",
+  "database.password": "__BANK_DB_PASSWORD__",
+  "database.dbname": "bank",
+  "topic.prefix": "bank-cdc",
+  "plugin.name": "pgoutput",
+  "slot.name": "bank_accounts_slot",
+  "publication.name": "bank_accounts_publication",
+  "publication.autocreate.mode": "filtered",
+  "table.include.list": "public.accounts",
+  "snapshot.mode": "initial",
+  "tombstones.on.delete": "false",
+  "include.schema.changes": "false",
+  "decimal.handling.mode": "string",
+  "time.precision.mode": "adaptive_time_microseconds",
+  "heartbeat.interval.ms": "10000",
+  "provide.transaction.metadata": "true"
+}
