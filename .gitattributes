@@ -1,0 +1,10 @@
+# Shell scripts run inside Linux containers; keep LF after Windows Git checkout.
+*.sh text eol=lf
+*.py text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.properties text eol=lf
+*.drawio text eol=lf
+*.md text eol=lf

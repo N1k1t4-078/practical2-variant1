@@ -1,0 +1,63 @@
+{
+  "description": "Контракт демонстрационного сценария для локального Docker стенда. Значения проверяются после реального запуска и выполнения demo_changes.sql.",
+  "source_table": "public.accounts",
+  "primary_key": "account_id",
+  "initial_snapshot": {
+    "operation": "r",
+    "account_ids": [
+      1001,
+      1002,
+      1003
+    ],
+    "count": 3
+  },
+  "mutations": [
+    {
+      "account_id": 1001,
+      "operation": "u",
+      "changes": [
+        "owner_name",
+        "city",
+        "balance"
+      ]
+    },
+    {
+      "account_id": 1002,
+      "operation": "u",
+      "changes": [
+        "account_status",
+        "city",
+        "balance"
+      ]
+    },
+    {
+      "account_id": 1004,
+      "operation": "c",
+      "changes": [
+        "new account"
+      ]
+    },
+    {
+      "account_id": 1003,
+      "operation": "d",
+      "changes": [
+        "tombstone"
+      ]
+    }
+  ],
+  "expected_after_demo": {
+    "bronze_events": 7,
+    "silver_versions": 7,
+    "current_versions_including_tombstones": 4,
+    "current_non_deleted_accounts": 3,
+    "versions_by_account": {
+      "1001": 2,
+      "1002": 2,
+      "1003": 2,
+      "1004": 1
+    },
+    "deleted_account_ids_with_current_tombstone": [
+      1003
+    ]
+  }
+}
