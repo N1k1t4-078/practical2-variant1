@@ -1,0 +1,294 @@
+name: p2-cdc-scd2-lakehouse
+
+services:
+  source-db:
+    image: postgres:17
+    container_name: p2-source-postgres
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10"]
+    environment:
+      POSTGRES_DB: bank
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${BANK_DB_PASSWORD:-demo_bank_password}
+    volumes:
+      - source-db-data:/var/lib/postgresql/data
+      - ./source-db/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ./sql/demo_changes.sql:/demo_changes.sql:ro
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d bank"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks: [p2]
+
+  kafka:
+    image: apache/kafka:3.9.1
+    container_name: p2-kafka
+    hostname: kafka
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:19092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    ports:
+      - "127.0.0.1:19092:19092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+    networks: [p2]
+
+  kafka-init:
+    image: apache/kafka:3.9.1
+    container_name: p2-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-ec"]
+    command: >-
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic connect-configs --partitions 1 --replication-factor 1 --config cleanup.policy=compact;
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic connect-offsets --partitions 3 --replication-factor 1 --config cleanup.policy=compact;
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic connect-status --partitions 1 --replication-factor 1 --config cleanup.policy=compact;
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic bank-cdc.dlq --partitions 3 --replication-factor 1
+    restart: "no"
+    networks: [p2]
+
+  connect:
+    image: quay.io/debezium/connect:3.7
+    container_name: p2-debezium-connect
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      source-db:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: "1"
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      REST_HOST_NAME: 0.0.0.0
+      REST_PORT: 8083
+      HEAP_OPTS: -Xms256M -Xmx768M
+    ports:
+      - "127.0.0.1:18083:8083"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8083'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks: [p2]
+
+  register-connector:
+    image: curlimages/curl:8.12.1
+    container_name: p2-register-connector
+    depends_on:
+      connect:
+        condition: service_healthy
+      source-db:
+        condition: service_healthy
+    volumes:
+      - ./connect/accounts-connector.json:/config/accounts-connector.json:ro
+      - ./scripts/register-connector.sh:/scripts/register-connector.sh:ro
+    environment:
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:-demo_bank_password}
+    entrypoint: ["/bin/sh", "/scripts/register-connector.sh"]
+    restart: "no"
+    networks: [p2]
+
+  silo:
+    image: pgsty/silo:RELEASE.2026-09-03T13-18-01Z
+    container_name: p2-silo
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-p2-silo-user}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-p2-silo-password}
+    volumes:
+      - silo-data:/data
+    ports:
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+    networks: [p2]
+
+  create-bucket:
+    image: pgsty/silo:RELEASE.2026-09-03T13-18-01Z
+    container_name: p2-create-bucket
+    depends_on:
+      silo:
+        condition: service_healthy
+    entrypoint: ["/bin/sh"]
+    command:
+      - -c
+      - 'mc alias set local http://silo:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && mc mb --ignore-existing local/cdc-lakehouse'
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-p2-silo-user}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-p2-silo-password}
+    restart: "no"
+    networks: [p2]
+
+  lakekeeper-db:
+    image: postgres:17
+    container_name: p2-lakekeeper-postgres
+    environment:
+      POSTGRES_DB: lakekeeper
+      POSTGRES_USER: lakekeeper
+      POSTGRES_PASSWORD: ${LAKEKEEPER_DB_PASSWORD:-demo_lakekeeper_password}
+    volumes:
+      - lakekeeper-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lakekeeper -d lakekeeper"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [p2]
+
+  lakekeeper-migrate:
+    image: quay.io/lakekeeper/catalog:latest-main
+    container_name: p2-lakekeeper-migrate
+    environment:
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:-demo_lakekeeper_password}@lakekeeper-db:5432/lakekeeper
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:-demo_lakekeeper_password}@lakekeeper-db:5432/lakekeeper
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef}
+      RUST_LOG: info
+    command: ["migrate"]
+    depends_on:
+      lakekeeper-db:
+        condition: service_healthy
+    restart: "no"
+    networks: [p2]
+
+  lakekeeper:
+    image: quay.io/lakekeeper/catalog:latest-main
+    container_name: p2-lakekeeper
+    environment:
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:-demo_lakekeeper_password}@lakekeeper-db:5432/lakekeeper
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://lakekeeper:${LAKEKEEPER_DB_PASSWORD:-demo_lakekeeper_password}@lakekeeper-db:5432/lakekeeper
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${LAKEKEEPER_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef}
+      RUST_LOG: INFO
+    command: ["serve"]
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+      lakekeeper-db:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18181:8181"
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+    networks: [p2]
+
+  lakekeeper-init:
+    image: curlimages/curl:8.12.1
+    container_name: p2-lakekeeper-init
+    depends_on:
+      lakekeeper:
+        condition: service_healthy
+      create-bucket:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/sh", "/scripts/init-lakekeeper.sh"]
+    volumes:
+      - ./scripts/init-lakekeeper.sh:/scripts/init-lakekeeper.sh:ro
+      - ./config/lakekeeper/warehouse.json:/config/warehouse.json:ro
+      - lakekeeper-init-state:/state
+    environment:
+      LAKEKEEPER_BASE_URL: http://lakekeeper:8181
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-p2-silo-user}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-p2-silo-password}
+    restart: "no"
+    networks: [p2]
+
+  trino:
+    image: trinodb/trino:484
+    container_name: p2-trino
+    depends_on:
+      lakekeeper-init:
+        condition: service_completed_successfully
+      lakekeeper:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - ./config/trino:/etc/trino:ro
+      - ./sql:/work/sql:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/v1/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks: [p2]
+
+  cdc-consumer:
+    build:
+      context: ./consumer
+    image: p2-cdc-consumer:1.0
+    container_name: p2-cdc-consumer
+    depends_on:
+      register-connector:
+        condition: service_completed_successfully
+      trino:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: bank-cdc.public.accounts
+      KAFKA_DLQ_TOPIC: bank-cdc.dlq
+      KAFKA_GROUP_ID: account-scd2-materializer
+      KAFKA_AUTO_OFFSET_RESET: earliest
+      TRINO_HOST: trino
+      TRINO_PORT: "8080"
+      TRINO_USER: cdc-materializer
+      BATCH_MAX_RECORDS: "50"
+      BATCH_WINDOW_SECONDS: "2"
+    restart: unless-stopped
+    networks: [p2]
+
+volumes:
+  source-db-data:
+  kafka-data:
+  silo-data:
+  lakekeeper-db-data:
+  lakekeeper-init-state:
+
+networks:
+  p2:
+    driver: bridge
