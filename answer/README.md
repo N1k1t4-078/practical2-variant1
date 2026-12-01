@@ -1,21 +1,44 @@
 # Фактические результаты запуска
 
-Сюда сохраняются результаты, полученные **на компьютере автора работы** после запуска Docker Compose. В репозитории друга эта папка содержит `docker ps`, статус моделей/сервисов, результаты ingest и evaluation. Для варианта 1 сохраняем аналогичные подтверждения CDC и SCD2.
+Локальный запуск выполнен 1 декабря 2026 года в Windows PowerShell. Эти файлы содержат выдержки из фактического вывода команд, переданного владельцем проекта в ходе проверки. Это не синтетические тестовые результаты.
 
-Сгенерировать файлы после успешной демонстрации:
+## Проверенная цепочка
+
+PostgreSQL → Debezium PostgreSQL connector → Kafka → Python CDC Consumer → Trino → Iceberg (Lakekeeper + Silo).
+
+Debezium connector и его task имели состояние RUNNING. Контейнеры PostgreSQL, Kafka, Debezium Connect, Silo, Lakekeeper и Trino были Healthy; Python Consumer — Up.
+
+## Acceptance-проверка
+
+После initial snapshot и выполнения `sql/demo_changes.sql` получены:
+- Bronze events: 7;
+- Silver versions: 7;
+- Current versions (включая tombstone): 4;
+- Current non-deleted accounts: 3;
+- запрос на поиск нескольких текущих версий у одного счёта не вернул строк.
+
+## Gold
+
+Представление `lakekeeper.gold.current_account_summary` создано и проверено повторным SELECT. В нём три актуальные группы:
+- ACTIVE / Novosibirsk — 1 счёт, баланс 54 000.00;
+- ACTIVE / Saint Petersburg — 1 счёт, баланс 131 500.00;
+- UNDER_REVIEW / Samara — 1 счёт, баланс 81 000.00.
+
+Удалённый счёт 1003 в Gold не включён.
+
+## Состав доказательств
+
+- `docker.txt` — снимок состояния контейнеров (вывод `docker compose ps -a`);
+- `connector-status.json` — ответ Debezium Connect о connector/task;
+- `consumer.txt` — выдержки логов Consumer для snapshot и изменений;
+- `kafka-topics.txt` — служебные топики Kafka;
+- `acceptance.txt` — контрольные SQL-результаты Bronze/Silver;
+- `gold.txt` — результат SELECT из Gold.
+
+Для полного повторного сбора локальных диагностических файлов из корня проекта запустите в PowerShell:
 
 ```powershell
-.\scripts\capture-evidence.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\capture-evidence.ps1
 ```
 
-Скрипт сохраняет:
-
-- `docker.txt` — фактический `docker compose ps -a`;
-- `connector-status.json` — ответ Debezium REST API;
-- `consumer.txt` — последние логи micro-batch consumer;
-- `docker-memory.txt` — фактическое потребление памяти контейнерами;
-- `kafka-topics.txt` — список топиков Kafka;
-- `history.txt` — история счетов `1001` и `1003`;
-- `acceptance.txt` — контрольные SQL-запросы и Gold view.
-
-Не редактируй статусы вручную и не добавляй ожидаемые значения как фактический результат. Если команда завершилась ошибкой, сохрани её вывод и укажи это в отчёте.
+Файл `.env` в репозиторий не добавляйте.
