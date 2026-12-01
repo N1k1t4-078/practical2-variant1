@@ -7,6 +7,20 @@
 
 Откройте редактируемую схему [architecture.drawio](architecture.drawio). PNG можно экспортировать из draw.io после открытия исходника.
 
+### Проверенный результат демонстрации
+
+Локальный запуск проверен 1 декабря 2026 года. Debezium connector/task находились в состоянии RUNNING; контейнеры PostgreSQL, Kafka, Silo, Lakekeeper и Trino были Healthy, Python CDC consumer — Up.
+
+После initial snapshot и выполнения `sql/demo_changes.sql` контрольный SQL вернул:
+- Bronze events: **7**
+- Silver versions: **7**
+- Current versions (включая tombstone): **4**
+- Current non-deleted accounts: **3**
+
+Создано представление `lakekeeper.gold.current_account_summary`. Оно содержит три актуальные группы: ACTIVE / Novosibirsk (54 000.00), ACTIVE / Saint Petersburg (131 500.00), UNDER_REVIEW / Samara (81 000.00). Удалённый счёт 1003 исключён из Gold.
+
+В локальной папке `answer/` сохранены docker ps, статус Debezium, логи consumer, список Kafka-топиков, использование памяти и результат acceptance-проверки. Эти файлы следует загрузить в одноимённую папку репозитория после проверки содержимого.
+
 ### Состав проекта
 
 - `source-db/` — PostgreSQL с таблицей `public.accounts` и начальными данными.
