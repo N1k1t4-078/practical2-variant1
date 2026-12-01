@@ -19,7 +19,7 @@
 
 Создано представление `lakekeeper.gold.current_account_summary`. Оно содержит три актуальные группы: ACTIVE / Novosibirsk (54 000.00), ACTIVE / Saint Petersburg (131 500.00), UNDER_REVIEW / Samara (81 000.00). Удалённый счёт 1003 исключён из Gold.
 
-В локальной папке `answer/` сохранены docker ps, статус Debezium, логи consumer, список Kafka-топиков, использование памяти и результат acceptance-проверки. Эти файлы следует загрузить в одноимённую папку репозитория после проверки содержимого.
+В репозитории в папке [`answer/`](answer/) уже опубликованы фактические доказательства: снимок `docker compose ps -a`, статус Debezium connector/task, выдержки логов Consumer, список Kafka-топиков, результаты acceptance-проверки и результат SELECT из Gold. Отдельные сырые диагностические файлы и отчёт по памяти можно дополнительно собрать локально скриптом `scripts/capture-evidence.ps1`.
 
 ### Состав проекта
 
