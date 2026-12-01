@@ -174,10 +174,29 @@ def process_message(sink: TrinoSink, producer: KafkaProducer, message) -> None:
     if message.value is None:
         return
     try:
-        payload = json.loads(message.value.decode("utf-8"))
+        raw_event = json.loads(message.value.decode("utf-8"))
+        if not isinstance(raw_event, dict):
+            raise ValueError("Debezium message is not a JSON object")
+
+        # Kafka Connect JsonConverter may emit either a flat Debezium envelope
+        # (schemas disabled) or a schema wrapper with the row event under
+        # {"schema": ..., "payload": {...}}. Accept both representations.
+        payload = raw_event
+        nested = raw_event.get("payload")
+        if isinstance(nested, dict):
+            payload = nested
+        elif isinstance(nested, str):
+            decoded_nested = json.loads(nested)
+            if isinstance(decoded_nested, dict):
+                payload = decoded_nested
+
         op = payload.get("op")
         if op not in {"r", "c", "u", "d"}:
-            raise ValueError(f"Unsupported Debezium operation: {op!r}")
+            raise ValueError(
+                f"Unsupported Debezium operation: {op!r}; "
+                f"top-level keys={list(raw_event.keys())}, "
+                f"envelope keys={list(payload.keys())}"
+            )
         before = payload.get("before")
         after = payload.get("after")
         state = before if op == "d" else after
@@ -193,7 +212,7 @@ def process_message(sink: TrinoSink, producer: KafkaProducer, message) -> None:
         if sink.event_already_applied(eid):
             return
         sink.insert_bronze(eid, account_id, op, ts_ms, lsn, before, after,
-                           payload, message.topic, message.partition, message.offset)
+                           raw_event, message.topic, message.partition, message.offset)
         applied = sink.apply_scd2(eid, account_id, state, op == "d", ts_ms, lsn)
         if applied:
             LOG.info("Applied CDC op=%s account_id=%s event=%s",
