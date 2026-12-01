@@ -1,0 +1,4 @@
+bank-cdc.dlq
+connect-configs
+connect-offsets
+connect-status

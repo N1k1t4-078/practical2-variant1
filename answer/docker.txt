@@ -1,0 +1,18 @@
+Снимок docker compose ps -a, переданный владельцем проекта 01.12.2026:
+
+NAME                     SERVICE              STATUS
+p2-cdc-consumer          cdc-consumer         Up 4 seconds
+p2-create-bucket         create-bucket        Exited (0)
+p2-debezium-connect      connect              Up 32 minutes (healthy)
+p2-kafka                 kafka                Up 53 minutes (healthy)
+p2-kafka-init            kafka-init           Exited (0)
+p2-lakekeeper            lakekeeper           Up 53 minutes (healthy)
+p2-lakekeeper-init       lakekeeper-init      Exited (0)
+p2-lakekeeper-migrate    lakekeeper-migrate   Exited (0)
+p2-lakekeeper-postgres   lakekeeper-db        Up 53 minutes (healthy)
+p2-register-connector    register-connector   Exited (0)
+p2-silo                  silo                 Up 53 minutes (healthy)
+p2-source-postgres       source-db            Up 53 minutes (healthy)
+p2-trino                 trino                Up 32 minutes (healthy)
+
+Одноразовые init-сервисы штатно завершились с кодом 0.

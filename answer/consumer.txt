@@ -1,0 +1,13 @@
+Выдержки из docker compose logs cdc-consumer, переданные владельцем проекта 01.12.2026:
+
+2026-12-01 15:37:23 INFO account-scd2 Iceberg tables are ready
+2026-12-01 15:37:23 INFO account-scd2 Consuming bank-cdc.public.accounts as group account-scd2-materializer-v2
+2026-12-01 15:37:29 INFO account-scd2 Applied CDC op=r account_id=1002
+2026-12-01 15:37:31 INFO account-scd2 Applied CDC op=r account_id=1003
+2026-12-01 15:37:32 INFO account-scd2 Applied CDC op=r account_id=1001
+2026-12-01 15:37:32 INFO account-scd2 Committed micro-batch with 3 Kafka records
+2026-12-01 15:40:33 INFO account-scd2 Applied CDC op=u account_id=1002
+2026-12-01 15:40:34 INFO account-scd2 Applied CDC op=c account_id=1004
+2026-12-01 15:40:36 INFO account-scd2 Applied CDC op=d account_id=1003
+
+Примечание: приведены только строки, подтверждающие создание таблиц, обработку initial snapshot и последующих событий. Счёт 1001 также имеет две версии в контрольном SELECT из Silver.

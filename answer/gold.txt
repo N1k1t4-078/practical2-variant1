@@ -1,0 +1,4 @@
+CREATE VIEW
+"ACTIVE","Novosibirsk","1","54000.00"
+"ACTIVE","Saint Petersburg","1","131500.00"
+"UNDER_REVIEW","Samara","1","81000.00"

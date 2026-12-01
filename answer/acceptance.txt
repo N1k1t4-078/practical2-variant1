@@ -1,0 +1,6 @@
+"silver_versions","7"
+"current_versions","4"
+"bronze_events","7"
+"current_non_deleted","3"
+"1003","false","false","2026-12-01 15:05:02.875000 UTC","2026-12-01 15:40:29.050000 UTC"
+"1003","true","true","2026-12-01 15:40:29.050000 UTC",""

@@ -1,0 +1,17 @@
+{
+  "name": "accounts-cdc-connector",
+  "connector": {
+    "state": "RUNNING",
+    "worker_id": "172.19.0.7:8083",
+    "version": "3.7.1.Final"
+  },
+  "tasks": [
+    {
+      "id": 0,
+      "state": "RUNNING",
+      "worker_id": "172.19.0.7:8083",
+      "version": "3.7.1.Final"
+    }
+  ],
+  "type": "source"
+}
