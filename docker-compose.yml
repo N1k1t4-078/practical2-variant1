@@ -272,7 +272,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       KAFKA_TOPIC: bank-cdc.public.accounts
       KAFKA_DLQ_TOPIC: bank-cdc.dlq
-      KAFKA_GROUP_ID: account-scd2-materializer
+      KAFKA_GROUP_ID: account-scd2-materializer-v2
       KAFKA_AUTO_OFFSET_RESET: earliest
       TRINO_HOST: trino
       TRINO_PORT: "8080"
